@@ -167,11 +167,11 @@ def _sha256_file(path: Path, chunk_bytes: int = 8 * 1024 * 1024) -> str:
 
 def download_stage1_index(
     dest_dir: Path | str,
-    url: str = AFDB2M_STAGE1_URL,
+    url: str = AFDB2M_STAGE1_MIRROR_URL,
     expected_sha256: Optional[str] = AFDB2M_STAGE1_SHA256,
     archive_path: Optional[Path | str] = None,
     keep_archive: bool = False,
-    progress_callback: Optional[Callable[[str], None]] = print,
+    progress_callback: Optional[Callable[[str], None]] = lambda msg: print(msg, flush=True),
 ) -> Path:
     """Ensure the 2.28M AFDB Stage-1 index exists in dest_dir/stage1_index.
 
@@ -206,16 +206,17 @@ def download_stage1_index(
     tmp_path = dest_dir / "softalign_afdb2m_stage1_index.tar.gz.part"
     if not tar_path.exists():
         urls_to_try = [url]
-        if url == AFDB2M_STAGE1_URL and AFDB2M_STAGE1_MIRROR_URL not in urls_to_try:
-            urls_to_try.append(AFDB2M_STAGE1_MIRROR_URL)
+        for fallback in (AFDB2M_STAGE1_URL, AFDB2M_STAGE1_MIRROR_URL):
+            if fallback not in urls_to_try:
+                urls_to_try.append(fallback)
         last_err: Optional[Exception] = None
         for idx_u, dl_url in enumerate(urls_to_try):
             try:
                 if progress_callback:
                     src_label = (
-                        f"Zenodo ({AFDB2M_ZENODO_DOI})"
-                        if "zenodo.org" in dl_url
-                        else f"Hugging Face ({AFDB2M_HF_REPO})"
+                        f"Hugging Face CDN ({AFDB2M_HF_REPO})"
+                        if "huggingface.co" in dl_url
+                        else f"Zenodo ({AFDB2M_ZENODO_DOI})"
                     )
                     progress_callback(
                         f"Downloading 2.28M AlphaFoldDB Stage-1 index (~887 MB) from {src_label}..."
@@ -228,6 +229,7 @@ def download_stage1_index(
                     total = int(resp.headers.get("content-length", 0))
                     downloaded = 0
                     last_report = 0
+                    last_mb = 0
                     h = hashlib.sha256()
                     with tmp_path.open("wb") as f:
                         for chunk in resp.iter_content(chunk_size=4 * 1024 * 1024):
@@ -236,14 +238,21 @@ def download_stage1_index(
                             f.write(chunk)
                             h.update(chunk)
                             downloaded += len(chunk)
-                            if progress_callback and total > 0:
-                                pct = int(100 * downloaded / total)
-                                if pct >= last_report + 20 or downloaded == total:
-                                    last_report = pct
+                            if progress_callback:
+                                if total > 0:
+                                    pct = int(100 * downloaded / total)
+                                    if pct >= last_report + 10 or downloaded == total:
+                                        last_report = pct
+                                        elapsed = max(time.perf_counter() - t0, 1e-3)
+                                        mb_s = downloaded / 1e6 / elapsed
+                                        progress_callback(
+                                            f"  {pct:3d}% ({downloaded/1e6:.0f}/{total/1e6:.0f} MB, {mb_s:.1f} MB/s)"
+                                        )
+                                elif downloaded - last_mb >= 100_000_000:
+                                    last_mb = downloaded
                                     elapsed = max(time.perf_counter() - t0, 1e-3)
-                                    mb_s = downloaded / 1e6 / elapsed
                                     progress_callback(
-                                        f"  {pct:3d}% ({downloaded/1e6:.0f}/{total/1e6:.0f} MB, {mb_s:.1f} MB/s)"
+                                        f"  {downloaded/1e6:.0f} MB ({downloaded/1e6/elapsed:.1f} MB/s)"
                                     )
                 got = h.hexdigest()
                 if expected_sha256 and got != expected_sha256:
