@@ -1,0 +1,22 @@
+[
+  {
+    "notebook": "Colab/COLAB_SoftAlign.ipynb",
+    "status": "passed",
+    "code_cells": 4
+  },
+  {
+    "notebook": "Colab/Structure_Search_SoftAlign.ipynb",
+    "status": "passed",
+    "code_cells": 3
+  },
+  {
+    "notebook": "Foldseek_API.ipynb",
+    "status": "passed",
+    "code_cells": 5
+  },
+  {
+    "notebook": "Colab/SoftAlign_training.ipynb",
+    "status": "passed",
+    "code_cells": 3
+  }
+]

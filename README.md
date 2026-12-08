@@ -1,186 +1,94 @@
-# SoftAlign: End-to-End Structural Alignment for Protein Data
-**UPDATE 11/02/2026: Added Foldseek API pre-filtering to enable rapid searching of the AlphaFold Database.**
-Foldseek_API_SoftAlign.ipynb
- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Foldseek_API.ipynb)
-    [Foldseek_API.ipynb](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Foldseek_API.ipynb)
+# SoftAlign
 
+**Fast, accurate protein structure alignment and million-scale homology search with Double Softmax.**
 
-**UPDATE 12/01/2026: The colab notebooks have been updated to work with the new jax version.**
+[![Open 2.28M AFDB Search in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Colab/SoftAlign_AFDB2M_Colab.ipynb)
+[![Zenodo DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24976945.svg)](https://doi.org/10.5281/zenodo.24976945)
+[![Hugging Face Dataset](https://img.shields.io/badge/🤗%20Dataset-softalign--afdb2m--index-blue)](https://huggingface.co/datasets/jeannetr/softalign-afdb2m-index)
 
-SoftAlign is an advanced alignment method designed to efficiently compare 3D protein structures. By leveraging structural information directly, SoftAlign provides an end-to-end alignment process, allowing for both highly accurate alignments and efficient computations. The method uses the 3D coordinates of protein pairs, transforming them into feature vectors through a retrained encoder of ProteinMPNN. This similarity matrix is then aligned using two strategies: a differentiable Smith-Waterman method and a novel softmax-based pseudo-alignment approach.
+## Quick start: Search 2.28M AlphaFoldDB in Google Colab (~3–8 s/query)
 
-Our results demonstrate that SoftAlign is able to recapitulate TM-align results while being faster and more accurate than alternative tools like Foldseek. While not the fastest alignment method available, SoftAlign excels in precision and is well-suited for integration with other pre-filtering methods. Notably, the softmax-based alignment shows superior sensitivity for structure similarity detection compared to traditional methods.
+Open [`Colab/SoftAlign_AFDB2M_Colab.ipynb`](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Colab/SoftAlign_AFDB2M_Colab.ipynb) directly in free Google Colab (GPU or CPU — no Google Drive needed):
+- **Stage 1** downloads the 887 MB structural-vocabulary index from Zenodo ([`10.5281/zenodo.24976945`](https://doi.org/10.5281/zenodo.24976945)) and filters all **2,278,845 clustered AlphaFoldDB v4 representatives** in ~50–200 ms on CPU.
+- **Stage 2** streams only the top-*k* candidate embeddings and Cα coordinates (~18 KB/candidate) via HTTP Range requests from [`jeannetr/softalign-afdb2m-index`](https://huggingface.co/datasets/jeannetr/softalign-afdb2m-index), ranks hits by exact reciprocal Double Softmax **LDDT**, and displays interactive 3D Kabsch superpositions (`py3Dmol`) + downloadable PyMOL sessions.
 
-SoftAlign also introduces a novel pseudo-alignment method based on softmax. This approach can be integrated into other models and architectures, even those not inherently focused on structural information. For a more detailed description of the method, please refer to the full paper [here](https://www.biorxiv.org/content/10.1101/2025.05.09.653096v1).
+## Install and run
 
----
-
-## Table of Contents
-
-1.  [Introduction](#softalign-end-to-end-structural-alignment-for-protein-data)
-2.  [Google Colab Notebooks](#-google-colab-notebooks)
-3.  [Local Command-Line Scripts](#local-command-line-scripts)
-    * [Environment Setup](#1-environment-setup)
-    * [Script Usage](#2-script-usage)
-        * [`align.py`](#a-alignpy-pairwise-protein-alignment)
-        * [`structure_search.py`](#b-structure_searchpy-protein-structure-search)
-    * [Troubleshooting and Notes](#3-troubleshooting-and-notes)
-
-
----
-
-## 🔬 Google Colab Notebooks
-
-To facilitate ease of use and reproducibility, we provide three Google Colab notebooks:
-
-1.  **Inference Notebook**:
-    * Loads AlphaFold or PDB structures by ID, or accepts custom .pdb files.
-    * Runs SoftAlign to generate and visualize the alignment.
-    * Computes TM-score and LDDT scores for quantitative comparison.
-    * Lets you adjust the temperature to control alignment softness.
-    * Includes an optional softmax mode to explore the pseudo-alignment method.
-
-    [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Colab/COLAB_SoftAlign.ipynb)
-    [COLAB_SoftAlign.ipynb](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Colab/COLAB_SoftAlign.ipynb)
-
-2.  **Training Notebook**: Reproduces the training process with the same train-test split as described in our paper.
-    [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Colab/SoftAlign_training.ipynb)
-    [SoftAlign_training.ipynb](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Colab/SoftAlign_training.ipynb)
-
-3.  **All-vs-All Search Notebook**: Performs an all-vs-all search within the SCOPE 40 dataset. You can also input your own PDB folder and perform an all-vs-all search.
-    [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Colab/Structure_Search_SoftAlign.ipynb)
-    [Structure_Search_SoftAlign.ipynb](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Colab/Structure_Search_SoftAlign.ipynb)
-
-4.  **Foldseek API**: Calls Foldseek on Alphafold DB50 to prefilter, then rerank with SoftAlign
- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Foldseek_API.ipynb)
-    [Foldseek_API.ipynb](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Foldseek_API.ipynb)
-
-### Local Command-Line Scripts
-
-For users who prefer local execution or require command-line automation, two dedicated Python scripts (`align.py` and `structure_search.py`) are provided. These scripts adapt functionalities from the original Colab notebooks, enabling pairwise protein alignment and structural database searches directly from your terminal.
-
-#### 1. Environment Setup
-
-To run these scripts locally, follow these steps:
-
-* **Clone the SoftAlign Repository:**
-    Navigate to your desired project directory and clone the official SoftAlign repository. This contains the core model code and pre-trained weights.
-    ```bash
-    git clone https://github.com/jtrinquier/SoftAlign.git
-    cd SoftAlign
-    ```
-
-* **Create and Activate Conda Environment:**
-    Create a new Conda environment with Python 3.10 (or a newer compatible version like 3.11/3.12).
-    ```bash
-    conda create -n softalign_env python=3.10
-    conda activate softalign_env
-    ```
-
-* **Install Dependencies:**
-    With your `softalign_env` active, install the necessary Python packages:
-    * **Core Packages:**
-        ```bash
-        conda install numpy pandas matplotlib biopython
-        ```
-    * **JAX (Choose one based on your hardware):**
-        * **For CPU:**
-            ```bash
-            pip install jax[cpu]
-            ```
-        * **For CUDA (NVIDIA GPU users - IMPORTANT: Check your CUDA Version with `nvidia-smi`):**
-            Choose the `jaxlib` version compatible with your CUDA Toolkit. For example, if `nvidia-smi` shows CUDA 12.x:
-            ```bash
-            pip install jax[cuda12_pip] -f https://storage.googleapis.com/jax-releases/jax_cuda_releases.html
-            ```
-    * **dm-haiku :**
-        ```bash
-        pip install git+https://github.com/deepmind/dm-haiku
-        ```
-    * **gdown (for downloading SCOPE database):**
-        ```bash
-        pip install gdown
-        ```
-
-
-
-#### 2. Script Usage
-
-Activate your `softalign_env` (`conda activate softalign_env`) before running these commands.
-
-##### a. `align.py` (Pairwise Protein Alignment)
-
-This script performs soft alignment between two proteins, calculates LDDT scores, and visualizes/saves the alignment and similarity matrices.
-
-* **Arguments:**
-    * `--pdb_source`: (`af` (default) | `pdb` | `custom`) Source of PDB files.
-    * `--pdb1_id`: Identifier for the first protein.
-    * `--pdb2_id`: Identifier for the second protein.
-    * `--temperature`: (Optional, float) Alignment temperature (default: `1e-4`).
-    * `--output_dir`: (Optional, str) Directory to save plots and `.npy` alignment matrix (default: `./softalign_output`).
-
-* **Example: Aligning two proteins from AlphaFold DB:**
-    ```bash
-    python align.py --pdb1_id Q5VSL9 --pdb2_id A0A7L4L2T3 --output_dir ./pairwise_alignments
-    ```
-    *(For custom PDB files, ensure they are in the current directory and use `--pdb_source custom --pdb1_id my_protein_A.pdb`)*
-
-##### b. `structure_search.py` (Protein Structure Search)
-
-This script allows for structural searches (one-vs-all or all-vs-all) against a database, and optionally plots a specific pairwise alignment from the loaded dataset.
-
-* **Data Source Arguments:**
-    * `--use_scope_database`: (Flag) Uses a precomputed SCOPE database.
-    * `--pdb_folder_path`: (str) Path to your custom PDB folder (required if `--use_scope_database` is not set).
-    * `--chain_ids_file`: (Optional, str) Path to a CSV file (e.g., `id,chain`) for custom PDBs.
-
-* **Model Arguments:**
-    * `--model_type`: (`Softmax` (default) | `Smith-Waterman`) Type of SoftAlign model to use.
-
-* **Search Arguments:**
-    * `--query_id`: (str) ID for a "one-vs-all" search (e.g., `d2dixa1` for SCOPE). Leave empty to skip.
-    * `--run_all_vs_all`: (Flag) Performs a full all-vs-all search across the dataset.
-
-* **Optional Pairwise Plotting Arguments (from loaded dataset):**
-    * `--pdb1_to_plot_id`: (str) First PDB ID for plot.
-    * `--pdb2_to_plot_id`: (str) Second PDB ID for plot.
-    * `--temperature`: (Optional, float) Alignment temperature for this specific plot.
-
-* **Output Arguments:**
-    * `--output_dir`: (Optional, str) Directory to save score CSVs, plots, and `.npy` files (default: `./softalign_search_output`).
-
-* **Example 1: One-vs-all search with SCOPE database and specific pairwise plot:**
-    ```bash
-    python structure_search.py \
-        --use_scope_database \
-        --model_type Softmax \
-        --query_id d2dixa1 \
-        --pdb1_to_plot_id d2dixa1 \
-        --pdb2_to_plot_id d1qrjb1 \
-        --output_dir ./search_and_plot_results
-    ```
-   
-
-* **Example 2: All-vs-all search using a custom PDB folder:**
-    ```bash
-    # Assuming 'my_pdbs' folder exists with .pdb files
-    python structure_search.py \
-        --pdb_folder_path ./my_pdbs \
-        --model_type Smith-Waterman \
-        --run_all_vs_all \
-        --output_dir ./my_custom_search_results
-    ```
-## 3. Troubleshooting and Notes
-
-###  JAX Version Compatibility
-
-The latest releases of **JAX** and **jaxlib** introduce changes that may cause errors when running SoftAlign with the default installation commands. If you encounter issues related to JAX, Haiku, it is likely due to using a JAX version that is too new. We will solve this compatibility issue in a future update.
-
-SoftAlign has been tested and confirmed to work with the following versions:
+Python 3.10–3.12 is recommended. The checked environment uses JAX 0.6.2 and Haiku 0.0.17. Keep the repository checkout: model weights are provided under `models/revision2026`.
 
 ```bash
-jax==0.4.28
-jaxlib==0.4.28+cuda12.cudnn89
-dm-haiku==0.0.15.dev0
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[notebook]'
+JAX_PLATFORMS=cpu python align.py examples/1CRN.pdb examples/1UBQ.pdb
+```
 
+For a compatible NVIDIA CUDA12 runtime, install `'.[notebook,cuda12]'` instead. Inference/search were checked on CPU and an NVIDIA RTX 4090 with JAX 0.6.2; other GPU/runtime combinations require their own validation. A C++ compiler accelerates hard SW; a slower reference fallback is available.
 
+```bash
+python align.py examples/1CRN.pdb examples/1UBQ.pdb --model ds_main_seed2 --mode rescued_sw
+python structure_search.py --query examples/1CRN.pdb --targets examples --cache outputs/embeddings.sqlite --output outputs/search
+```
+
+The same two commands cover the revision models. Multiple queries reuse target embeddings:
+
+```bash
+python structure_search.py --query examples/1CRN.pdb examples/1UBQ.pdb --targets examples --cache outputs/embeddings.sqlite --output outputs/search
+python align.py examples/1CRN.pdb examples/1UBQ.pdb --model sw_linear3to1_main_seed2 --mode trained_sw
+# For PLM models, supply matching per-residue feature arrays (not newly generated implicitly):
+python align.py query.pdb target.pdb --model prott5_ds128_main_seed2 --query-embedding query.npy --target-embedding target.npy
+python structure_search.py --query query.pdb --targets pdbs --model prott5_ds128_main_seed2 --embedding-dir prott5_features --output outputs/prott5_search
+```
+
+`--embedding-dir` contains `<PDB stem>.npy` arrays in exact structure residue order. Features must come from the corresponding training PLM; dimensions alone do not establish provenance. Search ranks every supplied target and saves the first 100 by default (`--top-k 0` saves all). Self exclusion uses exact input paths; curated benchmarks must supply their own identifier-based exclusion. Search returns lDDT scores and coverage; use `align.py` for explicit correspondences and the Kabsch diagnostic. For many queries in Python, construct `softalign.search.SearchDatabase` once and reuse `.search(...)`. Target arrays reside in host memory; million-target use requires candidate retrieval or the cluster workflow.
+
+For downloaded structures, use `python align.py 1CRN 1UBQ --source pdb`, or UniProt accessions with `--source af`. Multiple-chain files require explicit chain selection. Missing backbone atoms cause an explicit failure, rather than silent residue deletion. The revised CLI uses explicit query/target inputs; the old `--pdb1_id` and `--use_scope_database` interfaces are superseded by the examples above.
+
+## Notebooks
+
+| Notebook | Purpose | Colab |
+|---|---|---|
+| [2.28M AlphaFoldDB search](Colab/SoftAlign_AFDB2M_Colab.ipynb) | Interactive search of all 2.28M clustered AFDB v4 via SoftAlign-Index (Stage-1 CPU + Stage-2 HTTP Range streaming) + 3D `py3Dmol` + PyMOL export | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Colab/SoftAlign_AFDB2M_Colab.ipynb) |
+| [Pairwise alignment](Colab/COLAB_SoftAlign.ipynb) | Pairwise SoftAlign-DS / SoftAlign-SW alignment, similarity matrix, LDDT, and 3D Kabsch superposition | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Colab/COLAB_SoftAlign.ipynb) |
+| [Local structure search](Colab/Structure_Search_SoftAlign.ipynb) | Exhaustive SoftAlign-DS search over a custom folder of `.pdb` / `.cif` structures with SQLite embedding caching | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jtrinquier/SoftAlign/blob/main/Colab/Structure_Search_SoftAlign.ipynb) |
+| [Foldseek API](Foldseek_API.ipynb) | Rerank Foldseek server candidates with SoftAlign-DS | — |
+| [Training tutorial](Colab/SoftAlign_training.ipynb) | Minimal 2-update software demonstration (not paper training) | — |
+
+## Models and decoders
+
+49 verified checkpoints are currently included: DS (5 main +4 robustness runs), row (5), column (5), SW fixed-temperature (5), SW annealed 3→1 (5), and ESM2/ProtT5 projections (64/128 dimensions, 5 seeds each). Each model has a source-checkpoint hash, selected validation checkpoint, architecture and NumPy archive checksum in [the registry](models/revision2026/registry.json). Weights load with `allow_pickle=False`.
+
+All five annealed SW checkpoints are included. To refresh compact completed bundles from Jean Zay and regenerate the registry:
+
+```bash
+bash tools/fetch_models.sh
+```
+
+The default `ds_main_seed2` is a fixed example, not a checkpoint selected for best CATH/test results. Seed0 contributed to protocol development; it must not be described as a fully independent confirmatory run.
+
+- `reciprocal`: reciprocal argmax of float32 embedding dot products.
+- `rescued_sw`: hard SW on z-scored float64 similarities, fixed gap/open penalties −1/−3; reported separately.
+- `trained_sw`: hard SW using learned penalties from an SW-trained checkpoint.
+- `row` / `column`: directional correspondences for pairwise alignment; multiple residues may share a partner. Column geometry uses the target as its reference. For search with these encoders, select `reciprocal` or `rescued_sw` explicitly.
+
+PLM checkpoints are **mappers**, not the foundation models. Use `Aligner('esm2_ds64_main_seed0').project_embeddings(features)` on the corresponding per-residue ESM2 features; ProtT5 models require their training-compatible ProtT5 features. Wrong feature dimensions are rejected. Generating foundation-model embeddings is a separate, potentially expensive step.
+
+## Foldseek API behavior
+
+The client checks available database names, reports failed/unknown jobs, bounds polling/downloads, and reuses saved tickets. A timed-out submission without a saved ticket is not automatically repeated. Archives are parsed without extracting arbitrary paths. Native results and target failures remain available.
+
+The notebook resolves **exact AlphaFold model versions** and checks the full target sequence and residue count before scoring. It does not silently reconstruct a backbone from Cα-only coordinates. Unsupported identifiers are listed as failures. Candidate recall is limited by the Foldseek search and the selected candidate budget.
+
+The implementation follows the [official API server](https://github.com/soedinglab/MMseqs2-App/blob/master/backend/server.go) and [result format](https://github.com/soedinglab/MMseqs2-App/blob/master/backend/worker.go). The live example was checked against `afdb-swissprot` on 2026-11-30 using public RCSB 1CRN and two candidates.
+
+## Scores, time and reproducibility
+
+Historical query-normalized lDDT is the search score. Cα-lDDT is reported under a separate name. `kabsch_tm_fixed` is a least-squares fixed-correspondence diagnostic, **not** the optimized TMscore/TM-align score used in the paper. For optimized fixed-correspondence TM-score, supply `align.py --tmscore-binary /path/to/TMscore`; the executable hash and full reference length are recorded. This optimizes superposition of the supplied alignment, rather than finding a new TM-align alignment. Undefined geometry is returned as `None`; many-to-one directional maps are not passed to a one-to-one metric.
+
+Timing records include actual CPU/GPU hardware, thread settings, wall time and failures. Public API time combines queue and server execution and cannot be used as a hardware-controlled Foldseek benchmark. The CLI, local-search notebook and API reranking share the cluster DS scoring kernel (float32 similarities, float64 indexed geometry), length buckets and bounded batches. SW uses the native C++ traceback and indexed geometry. Target embeddings are reused in one content-addressed SQLite cache; models, source structures and feature changes invalidate cache entries. Actual throughput depends on hardware and query/target lengths; no 4090/V100 speed equivalence is assumed. Compilation, target preparation and query stages are recorded separately.
+
+See [reproducibility details](docs/REPRODUCIBILITY.md), [notebook execution results](docs/notebook_execution.json), and [validation record](docs/VALIDATION.md).
+
+```bash
+JAX_PLATFORMS=cpu python -m unittest discover -s tests -v
+```

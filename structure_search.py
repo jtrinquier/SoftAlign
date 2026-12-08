@@ -1,367 +1,56 @@
-import os
-import sys
-import numpy as np
-import jax
-import jax.numpy as jnp
-import haiku as hk
-import pickle
-import argparse
-import matplotlib.pyplot as plt
-import csv
-import time
+"""Cached structure search with the campaign's batched DS / native SW kernels."""
+import argparse,csv,json
+from pathlib import Path
+from softalign.inference import Aligner
+from softalign.search import SearchDatabase
+from softalign.structures import load_structure
+from softalign.timing import phase
 
-# Import SoftAlign modules from the cloned repository
-# Assuming SoftAlign directory is sibling to this script or in current working dir
-# Add SoftAlign directory to sys.path
-softalign_path = os.path.join(os.getcwd(), '') # Assuming you are in the SoftAlign directory
-if softalign_path not in sys.path:
-    sys.path.append(softalign_path)
-
-softalign_code_path = os.path.join(softalign_path, 'softalign')
-if softalign_code_path not in sys.path:
-    sys.path.append(softalign_code_path)
-import ENCODING as enco
-import Score_align as score_
-import utils
-import Input_MPNN as inp
-import search
-import END_TO_END_MODELS as ete # Needed for pairwise alignment
-
-
-def load_chain_ids(chain_file_path):
-    """Load a dictionary of {pdb_filename: chain_id}"""
-    chain_map = {}
-    if not chain_file_path or not os.path.exists(chain_file_path):
-        return chain_map
-    with open(chain_file_path, 'r') as f:
-        reader = csv.reader(f, delimiter=",")
-        for row in reader:
-            if len(row) >= 2:
-                pdb_name = row[0].strip()
-                chain = row[1].strip()
-                chain_map[pdb_name] = chain
-    return chain_map
-
-def process_pdb_folder(pdb_folder, chain_file=None, default_chain='A'):
-    """Processes PDB files from a folder into the required input format."""
-    data = {}
-    chain_map = load_chain_ids(chain_file)
-    print(f"Processing PDB files from: {pdb_folder}")
-    if not os.path.exists(pdb_folder):
-        print(f"Error: PDB folder '{pdb_folder}' not found.")
-        return data
-
-    for filename in os.listdir(pdb_folder):
-        if filename.endswith(".pdb"):
-            pdb_path = os.path.join(pdb_folder, filename)
-            pdb_key = filename.replace(".pdb", "")
-            chain = chain_map.get(pdb_key, default_chain)
-            try:
-                coords, mask, chain_, res = inp.get_inputs_mpnn(pdb_path, chain=chain)
-                data[pdb_key] = (coords, mask, chain_, res)
-                # print(f"Processed {filename} using chain {chain}")
-            except Exception as e:
-                print(f"Error processing {pdb_path}: {e}")
-                continue
-    print(f"Finished processing {len(data)} PDB files from {pdb_folder}.")
-    return data
 
 def main():
-    parser = argparse.ArgumentParser(description="Run SoftAlign for protein structural search and optional pairwise visualization.")
-    parser.add_argument("--use_scope_database", action="store_true",
-                        help="Use precomputed SCOPE database inputs. If false, --pdb_folder_path is required.")
-    parser.add_argument("--pdb_folder_path", type=str, default="pdb_files",
-                        help="Path to custom PDB folder (required if --use_scope_database is false).")
-    parser.add_argument("--chain_ids_file", type=str, default="",
-                        help="Path to a CSV file mapping PDB names to chain IDs (e.g., '1abc,A').")
-    parser.add_argument("--model_type", type=str, default="Softmax", choices=["Smith-Waterman", "Softmax"],
-                        help="Type of SoftAlign model to use.")
-    parser.add_argument("--query_id", type=str, default="",
-                        help="ID of the query protein for one-vs-all search (e.g., 'd2dixa1'). Leave empty to skip.")
-    parser.add_argument("--run_all_vs_all", action="store_true",
-                        help="Run a full all-vs-all search across the dataset.")
-    parser.add_argument("--pdb1_to_plot_id", type=str, default="",
-                        help="First PDB ID for optional pairwise alignment visualization and saving.")
-    parser.add_argument("--pdb2_to_plot_id", type=str, default="",
-                        help="Second PDB ID for optional pairwise alignment visualization and saving.")
-    parser.add_argument("--temperature", type=float, default=1e-4,
-                        help="Temperature parameter for soft alignment, used in pairwise plotting.")
-    parser.add_argument("--output_dir", type=str, default="./softalign_search_output",
-                        help="Directory to save output files (scores, plots, alignment matrix).")
-
-    args = parser.parse_args()
-
-    # Create output directory if it doesn't exist
-    os.makedirs(args.output_dir, exist_ok=True)
-
-    key = jax.random.PRNGKey(0)
-
-    # --- 1. Load Input Data ---
-    dicti_inputs = {}
-    if args.use_scope_database:
-        print("Downloading SCOPE database inputs...")
-        try:
-            import gdown
-        except ImportError:
-            print("gdown not found, installing...")
-            os.system("pip install -q gdown")
-            import gdown
-
-        gdown.download(id="1DFWcUgPukTxWGPUxaeTM1kNEVNCkRgbO", output=os.path.join(args.output_dir, "dicti_inputs_SCOPE_colab"), quiet=False)
-        with open(os.path.join(args.output_dir, "dicti_inputs_SCOPE_colab"), 'rb') as f:
-            dicti_inputs = pickle.load(f)
-        print("Loaded SCOPE database inputs.")
-        # print("Available SCOPE PDB IDs:", dicti_inputs.keys()) # Uncomment to see available IDs
-    else:
-        if not args.pdb_folder_path:
-            print("Error: --pdb_folder_path is required when --use_scope_database is false.")
-            sys.exit(1)
-        dicti_inputs = process_pdb_folder(args.pdb_folder_path, chain_file=args.chain_ids_file)
-        if not dicti_inputs:
-            print("No PDB files processed. Exiting.")
-            sys.exit(1)
-        print("Processed custom PDB folder inputs.")
-
-    # --- 2. Load SoftAlign Model Parameters ---
-    params_path_sw = os.path.join(softalign_path, "models", "CONT_SW_05_T_3_1")
-    params_path_sft = os.path.join(softalign_path, "models", "CONT_SFT_06_T_3_1")
-
-    if args.model_type == "Smith-Waterman":
-        params_path = params_path_sw
-    elif args.model_type == "Softmax":
-        params_path = params_path_sft
-    else:
-        raise ValueError("Invalid model type selected.")
-
-    try:
-        with open(params_path, "rb") as f:
-            params = pickle.load(f)
-        print(f"✅ Loaded parameters for {args.model_type} model from {params_path}")
-    except FileNotFoundError:
-        print(f"Error: Model parameters file not found at {params_path}.")
-        print("Please ensure you have cloned the SoftAlign repository and downloaded the model weights into the 'models' directory.")
-        sys.exit(1)
-    except Exception as e:
-        print(f"An error occurred while loading model parameters: {e}")
-        sys.exit(1)
-
-    # --- 3. Prepare data for Encoding ---
-    X1s = []
-    mask1s = []
-    chain1s = []
-    res1s = []
-    id1s = []
-    l1 = []
-
-    for k in dicti_inputs.keys():
-        _X1, _mask1, _chain1, _res1 = dicti_inputs[k]
-        id1s.append(k)
-        X1s.append(_X1[0]) # Assuming batch size 1 for individual inputs
-        mask1s.append(_mask1[0])
-        chain1s.append(_chain1[0])
-        res1s.append(_res1[0])
-        l1.append(len(_X1[0]))
-
-    max_len = max(l1) if l1 else 0
-    print(f"max_size set to: {max_len}")
-
-    # Convert lists to numpy arrays for batching
-    X1s = np.array(X1s, dtype=object)
-    mask1s = np.array(mask1s, dtype=object)
-    res1s = np.array(res1s, dtype=object)
-    chain1s = np.array(chain1s, dtype=object)
-
-    # --- 4. Create Encodings ---
-    print("\nStarting structure encoding...")
-    encoding_dim = 64
-    num_layers = 3
-    num_neighbors = 64
-    categorical = False
-    nb_clusters = 20
-
-    def enco_(x1, node_features=encoding_dim, edge_features=encoding_dim, hidden_dim=encoding_dim,
-              num_encoder_layers=num_layers, k_neighbors=num_neighbors, categorical=categorical, nb_clusters=nb_clusters):
-        if categorical:
-            a = enco.ENCODING_KMEANS_SEQ(node_features, edge_features, hidden_dim, num_encoder_layers, k_neighbors, nb_clusters=nb_clusters)
-        else:
-            a = enco.ENCODING(node_features, edge_features, hidden_dim, num_encoder_layers, k_neighbors)
-        return a(x1)
-
-    ENCO = hk.transform(enco_)
-    # JIT compile the encoding function for speed
-    enco_fast = jax.jit(ENCO.apply)
-
-    encodings = []
-    bs = 10 # Batch size for encoding
-    num_samples = len(X1s)
-
-    beg_encoding = time.time()
-    for i in range(num_samples // bs):
-        batch_X1 = X1s[i * bs:(i + 1) * bs]
-        batch_mask1 = mask1s[i * bs:(i + 1) * bs]
-        batch_res1 = res1s[i * bs:(i + 1) * bs]
-        batch_chain1 = chain1s[i * bs:(i + 1) * bs]
-
-        # Pad the current batch for consistent input shapes to JAX
-        # Note: utils.pad_ expects two sets of inputs, here we use the same batch twice for padding purposes
-        X_padded, mask_padded, res_padded, chain_padded, _, _, _, _, _ = utils.pad_(
-            batch_X1, batch_mask1, batch_res1, batch_chain1,
-            batch_X1, batch_mask1, batch_res1, batch_chain1, # Duplicated for padding function signature
-            max_len
-        )
-        input_data = X_padded, mask_padded, res_padded, chain_padded
-        encodings_ = enco_fast(params, key, input_data)
-        encodings.extend(encodings_)
-
-    if num_samples % bs != 0:
-        batch_X1 = X1s[num_samples - num_samples % bs:]
-        batch_mask1 = mask1s[num_samples - num_samples % bs:]
-        batch_res1 = res1s[num_samples - num_samples % bs:]
-        batch_chain1 = chain1s[num_samples - num_samples % bs:]
-
-        X_padded, mask_padded, res_padded, chain_padded, _, _, _, _, _ = utils.pad_(
-            batch_X1, batch_mask1, batch_res1, batch_chain1,
-            batch_X1, batch_mask1, batch_res1, batch_chain1, # Duplicated for padding function signature
-            max_len
-        )
-        input_data = X_padded, mask_padded, res_padded, chain_padded
-        encodings_ = enco_fast(params, key, input_data)
-        encodings.extend(encodings_)
-
-    print(f"Encoding finished in {time.time() - beg_encoding:.2f} seconds.")
-
-    dicti_encodings = {}
-    for l, k in enumerate(encodings):
-        dicti_encodings[id1s[l]] = k[:l1[l], :] # Unpad encodings
-
-    # --- 5. Run One-vs-All Search ---
-    if args.query_id:
-        print(f"\n--- Running One-vs-All Search for Query ID: {args.query_id} ---")
-        enc = dicti_encodings.get(args.query_id)
-        if enc is None:
-            print(f"Query ID '{args.query_id}' not found in the dataset. Skipping one-vs-all search.")
-        else:
-            l_query = enc.shape[0]
-            l_query_pad = l_query # Use actual length for padding in search
-
-            print(f"Processing single query: {args.query_id} (length={l_query}), using padding {l_query_pad}")
-            thresholds = np.arange(100, max_len + 100, 100) # Re-define thresholds
-            reusable_target_data = search.setup_target_data(dicti_encodings, dicti_inputs, thresholds)
-
-            try:
-                # Removed 'output_folder' argument as it caused an error in your environment
-                search.compute_scores_for_query(
-                    query_id=args.query_id,
-                    target_data=reusable_target_data,
-                    model_type=args.model_type,
-                    l_query_pad=l_query_pad
-                    # Output CSV will likely be saved in the current working directory
-                )
-                print(f"✅ One-vs-all search scores for {args.query_id} might be saved in the current directory.")
-            except Exception as e:
-                print(f"Error processing {args.query_id} in one-vs-all search: {e}")
-
-    # --- 6. Run All-vs-All Search ---
-    if args.run_all_vs_all:
-        print("\n--- Running All-vs-All Search ---")
-        thresholds = np.arange(100, max_len + 100, 100)
-        reusable_target_data = search.setup_target_data(dicti_encodings, dicti_inputs, thresholds)
-
-        for threshold in thresholds:
-            min_len = threshold - 100
-            current_max_len = threshold
-            l_query_pad = threshold
-
-            print(f"\n=== Queries between {min_len} and {current_max_len} ===")
-            compt = 0
-            for query_id, enc in dicti_encodings.items():
-                l_query = enc.shape[0]
-                if min_len <= l_query <= current_max_len:
-                    compt += 1
-                    print(f"Processing query: {query_id} (length={l_query}), count={compt}")
-                    try:
-                        # Removed 'output_folder' argument as it caused an error in your environment
-                        search.compute_scores_for_query(
-                            query_id=query_id,
-                            target_data=reusable_target_data,
-                            model_type=args.model_type,
-                            l_query_pad=l_query_pad
-                            # Output CSVs will likely be saved in the current working directory
-                        )
-                    except Exception as e:
-                        print(f"Error processing {query_id} in all-vs-all search: {e}")
-        print("\nAll-vs-all search complete. Score CSVs might be saved in the current directory.")
-
-    # --- 7. Optional Pairwise Alignment Visualization and Saving ---
-    if args.pdb1_to_plot_id and args.pdb2_to_plot_id:
-        print(f"\n--- Performing pairwise alignment for {args.pdb1_to_plot_id} vs {args.pdb2_to_plot_id} ---")
-        pdb1_id = args.pdb1_to_plot_id
-        pdb2_id = args.pdb2_to_plot_id
-
-        if pdb1_id not in dicti_inputs:
-            print(f"Error: PDB ID '{pdb1_id}' not found in the loaded dataset for plotting.")
-        elif pdb2_id not in dicti_inputs:
-            print(f"Error: PDB ID '{pdb2_id}' not found in the loaded dataset for plotting.")
-        else:
-            X1, mask1, chain1, res1 = dicti_inputs[pdb1_id]
-            X2, mask2, chain2, res2 = dicti_inputs[pdb2_id]
-
-            # Define the END_TO_END model for direct pairwise alignment
-            def model_end_to_end(x1, x2, lens, t):
-                model = ete.END_TO_END(
-                    encoding_dim, encoding_dim, encoding_dim, num_layers,
-                    num_neighbors, affine=True, soft_max=False, # Use affine and soft_max=False for typical model
-                    dropout=0., augment_eps=0.0)
-                return model(x1, x2, lens, t)
-
-            MODEL_ETE = hk.transform(model_end_to_end)
-
-            lens_pair = jnp.array([X1.shape[1], X2.shape[1]])[None, :]
-
-            # Compute soft alignment and similarity matrix for the pair
-            soft_aln_pair, sim_matrix_pair, _ = MODEL_ETE.apply(
-                params, key, (X1, mask1, chain1, res1), (X2, mask2, chain2, res2), lens_pair, args.temperature
-            )
-
-            # Convert JAX arrays to NumPy for plotting and saving
-            soft_aln_np = np.asarray(soft_aln_pair[0]) # Assuming batch size 1
-            sim_matrix_np = np.asarray(sim_matrix_pair[0]) # Assuming batch size 1
-
-            # Plotting Alignment Matrix
-            plt.figure(figsize=(8, 7))
-            plt.imshow(soft_aln_np, cmap='viridis', origin='lower',
-                       extent=[0, X2.shape[1], 0, X1.shape[1]])
-            plt.colorbar(label='Alignment Score')
-            plt.xlabel(f'{pdb2_id} Residue Index')
-            plt.ylabel(f'{pdb1_id} Residue Index')
-            plt.title(f'Soft Alignment Matrix ({pdb1_id} vs {pdb2_id})')
-            plt.tight_layout()
-            aln_plot_filename = os.path.join(args.output_dir, f'soft_alignment_matrix_{pdb1_id}_vs_{pdb2_id}.png')
-            plt.savefig(aln_plot_filename)
-            print(f"✅ Saved alignment matrix plot to {aln_plot_filename}")
-
-            # Plotting Similarity Matrix
-            plt.figure(figsize=(8, 7))
-            plt.imshow(sim_matrix_np, cmap='viridis', origin='lower',
-                       extent=[0, X2.shape[1], 0, X1.shape[1]])
-            plt.colorbar(label='Similarity Score')
-            plt.xlabel(f'{pdb2_id} Residue Index')
-            plt.ylabel(f'{pdb1_id} Residue Index')
-            plt.title(f'Similarity Matrix ({pdb1_id} vs {pdb2_id})')
-            plt.tight_layout()
-            sim_plot_filename = os.path.join(args.output_dir, f'similarity_matrix_{pdb1_id}_vs_{pdb2_id}.png')
-            plt.savefig(sim_plot_filename)
-            print(f"✅ Saved similarity matrix plot to {sim_plot_filename}")
-            plt.close('all') # Close plots to free memory
-
-            # Save Alignment Matrix (soft_aln) with PDB names
-            alignment_npy_filename = os.path.join(args.output_dir, f'soft_alignment_{pdb1_id}_vs_{pdb2_id}.npy')
-            np.save(alignment_npy_filename, soft_aln_np)
-            print(f"✅ Saved soft alignment matrix to {alignment_npy_filename}")
-    else:
-        print("\nTo visualize a specific pairwise alignment, provide --pdb1_to_plot_id and --pdb2_to_plot_id.")
-
-    print("\nProcessing complete. Check the output directory for results.")
-
-if __name__ == "__main__":
-    main()
+ p=argparse.ArgumentParser(description=__doc__)
+ p.add_argument('--query',type=Path,nargs='+',required=True)
+ p.add_argument('--targets',type=Path,required=True,help='Folder of single-chain .pdb targets')
+ p.add_argument('--model',default='ds_main_seed2')
+ p.add_argument('--mode',choices=['reciprocal','rescued_sw','trained_sw'])
+ p.add_argument('--query-chain');p.add_argument('--target-chain')
+ p.add_argument('--embedding-dir',type=Path,help='PLM only: <PDB stem>.npy features in exact residue order, for queries and targets')
+ p.add_argument('--cache',type=Path,help='Shared SQLite embedding cache; default: OUTPUT/embeddings.sqlite')
+ p.add_argument('--cell-budget',type=int,default=2_000_000,help='Bound DS batch size; one pair is the minimum')
+ p.add_argument('--top-k',type=int,default=100,help='Save this many hits per query; 0 saves all. Ranking always searches every supplied target.')
+ p.add_argument('--output',type=Path,default=Path('outputs/search'))
+ a=p.parse_args()
+ if a.top_k<0:p.error('--top-k must be >= 0')
+ if len({q.stem for q in a.query})!=len(a.query):p.error('Query stems must be unique')
+ a.output.mkdir(parents=True,exist_ok=True)
+ targets=[(f.stem,f) for f in sorted(a.targets.glob('*.pdb'))]
+ if not targets:p.error('No target .pdb files')
+ aligner=Aligner(a.model)
+ if (aligner.card['kind']=='plm') != (a.embedding_dir is not None):
+  p.error('--embedding-dir is required for PLM mappers and must be omitted for structural models')
+ features={name:a.embedding_dir/(name+'.npy') for name,_ in targets} if a.embedding_dir else None
+ with phase(a.output,'target_preparation',dict(model=a.model,targets=len(targets),includes_encoding_and_JIT=True)):
+  database=SearchDatabase(targets,aligner,a.cache or a.output/'embeddings.sqlite',features,a.target_chain)
+ fields=['query','target','model','mode','historical_lddt','lddt_reference','ca_lddt','aligned_pairs','coverage_query','coverage_target']
+ failures=[];counts=[]
+ pending=a.output/'scores.csv.tmp'
+ with pending.open('w') as handle:
+  writer=csv.DictWriter(handle,fieldnames=fields,extrasaction='ignore');writer.writeheader()
+  for path in a.query:
+   exclude=[name for name,target in targets if target.resolve()==path.resolve()]
+   with phase(a.output,'query_search',dict(query=path.stem,model=a.model,mode=a.mode or aligner.default_mode(),includes_query_encoding_and_JIT=True)):
+    query=load_structure(path,a.query_chain)
+    feature_path=a.embedding_dir/(path.stem+'.npy') if a.embedding_dir else None
+    rows,bad=database.search(query,a.mode,feature_path,exclude,a.cell_budget)
+   saved=rows[:a.top_k] if a.top_k else rows
+   writer.writerows(dict(query=path.stem,**row) for row in saved);handle.flush()
+   failures.extend(dict(query=path.stem,**row) for row in bad)
+   counts.append(dict(query=path.stem,scored=len(rows),saved=len(saved),failed=len(bad),self_excluded=exclude))
+   print(path.stem,'scored',len(rows),'saved',len(saved),'failed',len(bad),flush=True)
+ pending.replace(a.output/'scores.csv')
+ (a.output/'failures.json').write_text(json.dumps(failures,indent=2)+'\n')
+ (a.output/'search.json').write_text(json.dumps(dict(model=a.model,model_sha256=aligner.card['sha256'],
+   mode=a.mode or aligner.default_mode(),ranking='historical query-normalized lDDT',top_k=a.top_k,
+   cache_hits=database.cache_hits,cache_misses=database.cache_misses,queries=counts),indent=2)+'\n')
+ print('Cache hits:',database.cache_hits,'new embeddings:',database.cache_misses)
+if __name__=='__main__':main()

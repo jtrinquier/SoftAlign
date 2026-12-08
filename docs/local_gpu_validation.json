@@ -1,0 +1,91 @@
+{
+  "date": "2026-11-30",
+  "device": "NVIDIA GeForce RTX 4090",
+  "jax": "0.6.2",
+  "numpy": "2.2.6",
+  "model": "ds_main_seed2",
+  "source_sha256": "d0be873b40a195860dbc6fba5f263d4f272d3d442b7a9d110709ce2c859feb62",
+  "targets": [
+    "ext_0022b1b67d1a1b3949cb5f78ff9593a8c291ba9c4c7f359b924edd8bf8ad4c3e",
+    "ext_0067e78020dcfee380f0c6213b018068e786d66967868bcdebee67a3e57b4650",
+    "ext_00a769b92d39b4b5ae53f264d90822079b6e8fae7c265126b5e05a1edab432af",
+    "ext_00cc9fa2b7e18de831e44830928be0acae9176417f991cdad990839fbe04ebdd",
+    "ext_012f8fe5f7fa349c1b9b0828a6214f4b608c849692a5ac2928f829345830bd82",
+    "ext_0161360a898b697e94ae0dfc15a4bb550d37d1d6a315ffbfe8f3abf833de6427",
+    "ext_01fbdc23d9f51d6c13e841b11550eb1dd56448bb63cc44f8671cb890f859850e",
+    "ext_029c3d5e594fb48e565faa6dbb9923c2ccd8f151721693b513afec7a8870e25a",
+    "ext_03b545f585e422088ccb4c3e96d4b8536a08d308f1a69d11f24da5de8fcfe1ed",
+    "ext_03b5d0e772b8a7b0045bf72589b36859a4ed1fb5361f8d985c4b511c1b004852",
+    "ext_03b7a26ca0c798f54a6ac53dcb4e145f477ee58faa7010457bc41914a7fb1b31",
+    "ext_04ba908b01863ee0d27c45a98b716cdc313be80b316bb07ec3ad7c271fd134d9",
+    "ext_04de397822322206a95872d5a27856012c42853f49b07ad984fe79da163d7878",
+    "ext_063d84e28f15030027f3135fd2065835351e3c5436d5760ac40e72029bbbbe1d",
+    "ext_066f8eb7f393af2ad1d446c628a4ddda54b739c01840ad695577e56dfe2c209a",
+    "ext_06de058fbbcbf36f6e66f7c0a97043c9bc9036bc1cbe70226cacddb4c0dffb30",
+    "ext_0735862c041257d3236199926134a69f1d6418e76c08270cf7436c0d2bce4080",
+    "ext_07f3b46a9c464281faba71441635142b4acd2f87e5bf49665481db2ffe459394",
+    "ext_0801b5aeccc8572cbeb932fa743fbdfd995b2393ea0774f8f9222202cd073851",
+    "ext_09dc51436b78b22157e217e3dc9966b818d3a7b3cad293a7dbb7d81468d52907",
+    "ext_0b89bf660127c8a77c359ee1f73992b001f1f084662169667d87f4d1a20b1ae0",
+    "ext_0c82b78cae87761d2a8af46ea7f4ad5621b88ad74e5f5feed3df4e83ae950366",
+    "ext_0cc7a6056a71a115ce0aee30686177c8dc237d0cae965bdf9e325af7114fc601",
+    "ext_0e915c679670bc86d455c03cf9b465ad73d0725d9b3e1b7a5def477eada1de8f",
+    "ext_0f7d523c3f40b251f368d5ba0f88770410e7cd94b2bc2003f7b6a0cb7c0abe08",
+    "ext_1032a495d679f3e04b4dd3806c469748fb563f476d69a167ef3d489c41661079",
+    "ext_1115eb02585cc34207adb9a8fa421fc6fa03e83fbed88eb5eba7ae81188648b4",
+    "ext_1202a7ed181515993d8f870bae61d3085baf7dbce9076b062a4dc7d18e63aa14",
+    "ext_13b5d662873599856682ae289853bf64ae8947d63c4c11d30ccc5cd80a76f97c",
+    "ext_14474f4750b2083b04ad9afa6744c214bd7c3d31b63a7107f1924de1c82bb9ba",
+    "ext_154cde564e5cdae88c6887b924aa30857c9e0c811da11a0cb5e5094245135a13",
+    "ext_155d680f08336588b4c22950b06b0c872aa262831c4a2ef230c131149f06b3e4"
+  ],
+  "queries": [
+    "ext_0022b1b67d1a1b3949cb5f78ff9593a8c291ba9c4c7f359b924edd8bf8ad4c3e",
+    "ext_03b7a26ca0c798f54a6ac53dcb4e145f477ee58faa7010457bc41914a7fb1b31",
+    "ext_0b89bf660127c8a77c359ee1f73992b001f1f084662169667d87f4d1a20b1ae0"
+  ],
+  "target_length_range": [
+    100,
+    262
+  ],
+  "pairs": 96,
+  "target_encoding_seconds": 1.8382578720338643,
+  "batched_first_call_seconds": 2.461711038951762,
+  "dense_first_call_seconds": 1.7031779180979356,
+  "warm_runs": {
+    "batched": {
+      "seconds": [
+        0.017640186939388514,
+        0.013512962963432074,
+        0.012423055013641715
+      ],
+      "median_seconds": 0.013512962963432074
+    },
+    "dense_pair_loop": {
+      "seconds": [
+        0.1781347239157185,
+        0.17963744199369103,
+        0.1723061160882935
+      ],
+      "median_seconds": 0.1781347239157185
+    }
+  },
+  "max_score_error": {
+    "historical_lddt": 8.118505867571457e-14,
+    "ca_lddt": 0.0,
+    "aligned_pairs": 0.0
+  },
+  "sw_geometry": {
+    "model": "sw_linear3to1_main_seed2",
+    "lengths": [
+      229,
+      262
+    ],
+    "absolute_error": 2.7755575615628914e-17,
+    "median_seconds": {
+      "dense": 0.00287089851917699,
+      "indexed": 0.00040695746429264545
+    }
+  },
+  "scope": "Short technical benchmark, same precomputed target embeddings; query encoding included. CPU dense geometry vs GPU batched kernel. Not a full SCOPe/CATH throughput or V100 estimate; I/O, parsing, API and target encoding excluded from warm search times."
+}

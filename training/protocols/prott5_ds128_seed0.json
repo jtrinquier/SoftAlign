@@ -1,0 +1,28 @@
+{
+  "config": {
+    "id": "prott5_ds128_seed0",
+    "encoder": "prott5",
+    "dimension": 128,
+    "seed": 0,
+    "trainable_parameters": 131200,
+    "orders": "inputs/seed0/orders.npz",
+    "selected_pairs": "../normalization_training_v100/shared/seed0_selected_pairs.pkl",
+    "orders_sha256": "dc11b7352445ef3a5a204a4e496bbb6d9420875df3716e438c181d9d0b7ae6a2",
+    "selected_pairs_sha256": "623c236ec4bae198293411262fe67b3490a7ba6dc47a8ae2c94e24d6955a18f3",
+    "input_dimension": 1024,
+    "blocks": 21,
+    "updates_per_block": 4096,
+    "lr_change_update": 40960
+  },
+  "binding": {
+    "run": "prott5_ds128_seed0",
+    "training_manifest_sha256": "e5752ed619c0e865c02bbb7c0ca49733a2174309a2d2d1b7bcdb993a4ffe55b1",
+    "embedding_complete_sha256": "98432dd156bf156545b17fb854f90435bbf124956f8c94e3ad41726af5ff5ba7",
+    "versions": {
+      "jax": "0.6.2",
+      "dm-haiku": "0.0.17",
+      "numpy": "2.2.6"
+    },
+    "gpu": "Tesla V100-SXM2-32GB"
+  }
+}

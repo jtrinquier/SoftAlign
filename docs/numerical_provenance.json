@@ -1,0 +1,26 @@
+{
+  "END_TO_END_MODELS.py": {
+    "source": "jean_zay_ds_2026-11-25/sw_training_v100_gather_v2/code/END_TO_END_MODELS.py",
+    "source_sha256": "3e1b90185a198ceb56cba6c5aba0c65ed6d3769e8345fd5493723a5ae6b155f0",
+    "change": "relative package imports only"
+  },
+  "MPNN.py": {
+    "source": "jean_zay_ds_2026-11-25/sw_training_v100_gather_v2/code/MPNN.py",
+    "source_sha256": "f81d5d817321a5df6b1f78b23159d66b67bcf23516d560fca8055fda29e2fae5",
+    "change": "unchanged"
+  },
+  "SW.py": {
+    "source": "jean_zay_ds_2026-11-25/sw_training_v100_gather_v2/code/SW.py",
+    "source_sha256": "9dbf3714b5cc7941879d8d93ef04abe4644f7327a44d8791709496d70e755920",
+    "change": "unchanged"
+  },
+  "search.py": {
+    "source": "resubmission/jean_zay_ds_2026-11-25/evaluation_v100/code/kernels.py",
+    "source_sha256": "a026c3b45e2b5c20fd4b7bbd2063c0b81d9e8845ceddbacd7952b9651c3dfb3f",
+    "change": "neighbors/evaluate copied unchanged; portable caching and batching added below"
+  },
+  "indexed_legacy_lddt": {
+    "reference": "softalign/validated/metric_checks.py:legacy_lddt",
+    "change": "Hard-map indexed implementation; dense reference retained and tested, including repeated target partners"
+  }
+}
